@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="CleanDeck.Tests/CleanDeck.Tests.csproj" />
+  <Project Path="CleanDeck/CleanDeck.csproj" />
+</Solution>
