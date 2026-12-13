@@ -60,7 +60,7 @@ internal static class Junk
                 new(Path.Combine(local, @"Intel\ShaderCache")), new(Path.Combine(programData, @"NVIDIA Corporation\NV_Cache"))
             ], Ticked: false),
             new("browsers", "Browser caches", "Copies of web pages Chrome, Edge, Brave, Opera, Vivaldi and Firefox keep. Sites load a bit slower the first time. A browser that's open keeps some.",
-                BrowserCaches(local, roaming), Ticked: false),
+                BrowserCaches(local), Ticked: false),
             new("thumbs", "Thumbnail cache", "Small pictures File Explorer keeps of your photos and videos. It makes them again as you browse.",
                 [new(Path.Combine(local, @"Microsoft\Windows\Explorer"), "thumbcache_*.db", Deep: false)]),
             new("webcache", "Internet and app web caches", "Web pages saved by Windows and by Store apps (the old Internet cache, app web views, app temp files).",
@@ -83,13 +83,12 @@ internal static class Junk
     }
 
     /// <summary>The cache folders of every Chrome, Edge, Brave, Vivaldi, Opera and Firefox profile.</summary>
-    private static List<JunkPlace> BrowserCaches(string local, string roaming)
+    private static List<JunkPlace> BrowserCaches(string local)
     {
         var places = new List<JunkPlace>();
         // Opera keeps its cache under Local in a folder named like its profile (no "User Data" with profiles inside)
         foreach (var opera in new[] { @"Opera Software\Opera Stable", @"Opera Software\Opera GX Stable" })
-            foreach (var cache in new[] { @"Cache\Cache_Data", "Code Cache", "GPUCache" })
-                if (Directory.Exists(Path.Combine(local, opera, cache))) places.Add(new JunkPlace(Path.Combine(local, opera, cache)));
+            places.AddRange(ChromiumCaches(Path.Combine(local, opera)));
         var firefox = Path.Combine(local, @"Mozilla\Firefox\Profiles");
         if (Directory.Exists(firefox))
             foreach (var profile in Leftovers.Dirs(firefox))
@@ -98,14 +97,16 @@ internal static class Junk
         {
             var data = Path.Combine(local, browser);
             if (!Directory.Exists(data)) continue;
-            foreach (var profile in Leftovers.Dirs(data))
-                foreach (var cache in new[] { @"Cache\Cache_Data", "Code Cache", "GPUCache" })
-                    if (Directory.Exists(Path.Combine(profile, cache))) places.Add(new JunkPlace(Path.Combine(profile, cache)));
+            foreach (var profile in Leftovers.Dirs(data)) places.AddRange(ChromiumCaches(profile));
             places.Add(new JunkPlace(Path.Combine(data, "ShaderCache")));
             places.Add(new JunkPlace(Path.Combine(data, "GrShaderCache")));
         }
         return places;
     }
+
+    /// <summary>The cache folders a Chromium browser (or an app built on one) keeps in a profile folder.</summary>
+    private static IEnumerable<JunkPlace> ChromiumCaches(string profile) =>
+        new[] { @"Cache\Cache_Data", "Code Cache", "GPUCache" }.Select(c => Path.Combine(profile, c)).Where(Directory.Exists).Select(f => new JunkPlace(f));
 
     /// <summary>The old Internet cache and every Store app's web cache and temp files.</summary>
     private static List<JunkPlace> WebCaches(string local)
@@ -123,9 +124,7 @@ internal static class Junk
     private static List<JunkPlace> AppCaches(string local, string roaming)
     {
         var places = new List<JunkPlace>();
-        foreach (var app in new[] { Path.Combine(roaming, "discord"), Path.Combine(roaming, "Slack"), Path.Combine(roaming, @"Microsoft\Teams") })
-            foreach (var cache in new[] { @"Cache\Cache_Data", "Code Cache", "GPUCache" })
-                if (Directory.Exists(Path.Combine(app, cache))) places.Add(new JunkPlace(Path.Combine(app, cache)));
+        foreach (var app in new[] { "discord", "Slack", @"Microsoft\Teams" }) places.AddRange(ChromiumCaches(Path.Combine(roaming, app)));
         foreach (var folder in new[] { Path.Combine(local, @"Spotify\Data"), Path.Combine(local, @"Steam\htmlcache") })
             if (Directory.Exists(folder)) places.Add(new JunkPlace(folder));
         return places;
@@ -152,6 +151,7 @@ internal static class Junk
                 {
                     ct.ThrowIfCancellationRequested();
                     if (place.MinAgeDays > 0 && f.LastWriteTime > before) continue;
+                    if (Kept(f.FullName)) continue;
                     files.Add(f.FullName);
                     size += f.Length;
                 }
@@ -161,6 +161,14 @@ internal static class Junk
         }
         return new JunkFound(kind, files, size);
     }
+
+    /// <summary>
+    /// Files never cleaned, however old: the parts .NET apps unpack into the temp folder's ".net" folder when they start (every
+    /// Deck app, CleanDeck too). They stay old while the app keeps using them, and an app whose graphics files went missing
+    /// draws only a white window.
+    /// </summary>
+    internal static bool Kept(string path) =>
+        path.Contains(@"\.net\", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Removes what was found (files in use are skipped), then the folders it leaves empty.</summary>
     public static JunkResult Clean(JunkFound found, IProgress<Step>? progress, CancellationToken ct)

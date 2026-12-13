@@ -12,6 +12,8 @@ New:
   day are still left alone, as a program may be using them.
 
 Bug fixes:
+- Cleaning "Temporary files" no longer turns CleanDeck's window white. It also deleted the files .NET apps (CleanDeck
+  and the other Deck apps among them) unpack into the temp folder when they start; those are now always left alone.
 - Tick boxes are in the app's own look (rounded, dark, purple when ticked) instead of Windows' white squares.
 
 ## 0.1.1 (13 Dec 2026)
