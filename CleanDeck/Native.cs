@@ -24,7 +24,7 @@ internal static class Native
     /// <summary>Windows' dark title bar for a window.</summary>
     public static void DarkTitleBar(IntPtr window)
     {
-        var on = 1;
+        var on = DeckUpdates.Theme.TitleBarDark;
         try { DwmSetWindowAttribute(window, 20, ref on, sizeof(int)); } catch { }
     }
 

@@ -583,8 +583,7 @@ internal sealed partial class MainWindow : Window
 
     private void OpenSettings()
     {
-        SettingsWindow.ShowFor(this);
-        Load();
+        SettingsWindow.ShowFor(this, Load);
     }
 
     private void RestartAsAdmin()

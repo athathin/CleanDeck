@@ -1,7 +1,18 @@
 # Changelog
 
 What changed in each version of CleanDeck. The newest version is always on the
-[releases page](https://github.com/athathin/CleanDeck/releases/latest), and CleanDeck installs it by itself (Settings › Updates).
+[releases page](https://github.com/athathin/CleanDeck/releases/latest), and CleanDeck installs it by itself (Settings › System).
+
+## 0.3.0 (13 Dec 2026)
+
+New:
+- A light theme. Settings › Appearance picks Dark, Light or Follow Windows; the new look comes with the next start
+  (Restart now does it at once). The title bar and the tray menu follow it too.
+- Settings are a window of their own, laid out like GameDeck's: sections on the left (General and Backups),
+  then Appearance, System and Support, the same in every Deck app.
+- Uninstall in Settings › System. With AppDeck installed it does it (and keeps its list right); without it, CleanDeck removes
+  itself: its shortcuts and start-up entry go, and its folder (and, if you tick it, its data) go to the Recycle Bin.
+- Settings › Support: Donate with PayPal, the GitHub page, and Report a problem.
 
 ## 0.2.1 (13 Dec 2026)
 
