@@ -38,6 +38,7 @@ internal static class Junk
         var windows = Sf(Environment.SpecialFolder.Windows);
         var programData = Sf(Environment.SpecialFolder.CommonApplicationData);
         var downloads = Path.Combine(Sf(Environment.SpecialFolder.UserProfile), "Downloads");
+        var roaming = Sf(Environment.SpecialFolder.ApplicationData);
         return new List<JunkKind>
         {
             new("temp", "Temporary files", "Files programs left in your temp folder (older than a day).", [new(Path.GetTempPath().TrimEnd('\\'), MinAgeDays: 1)]),
@@ -58,8 +59,20 @@ internal static class Junk
                 new(Path.Combine(local, @"AMD\DxCache")), new(Path.Combine(local, @"AMD\DxcCache")), new(Path.Combine(local, @"AMD\GLCache")),
                 new(Path.Combine(local, @"Intel\ShaderCache")), new(Path.Combine(programData, @"NVIDIA Corporation\NV_Cache"))
             ], Ticked: false),
-            new("browsers", "Browser caches", "Copies of web pages Chrome, Edge and Brave keep. Sites load a bit slower the first time. A browser that's open keeps some.",
-                BrowserCaches(local), Ticked: false),
+            new("browsers", "Browser caches", "Copies of web pages Chrome, Edge, Brave, Opera, Vivaldi and Firefox keep. Sites load a bit slower the first time. A browser that's open keeps some.",
+                BrowserCaches(local, roaming), Ticked: false),
+            new("thumbs", "Thumbnail cache", "Small pictures File Explorer keeps of your photos and videos. It makes them again as you browse.",
+                [new(Path.Combine(local, @"Microsoft\Windows\Explorer"), "thumbcache_*.db", Deep: false)]),
+            new("webcache", "Internet and app web caches", "Web pages saved by Windows and by Store apps (the old Internet cache, app web views, app temp files).",
+                WebCaches(local)),
+            new("logs", "Windows log files", "Setup and servicing logs Windows writes (older than a week). Only needed to look into old problems.",
+            [
+                new(Path.Combine(windows, "Logs"), "*.log", MinAgeDays: 7), new(Path.Combine(windows, "Logs"), "*.etl", MinAgeDays: 7),
+                new(Path.Combine(windows, "Logs"), "*.cab", MinAgeDays: 7), new(Path.Combine(windows, "Panther"), "*.log", MinAgeDays: 7),
+                new(Path.Combine(windows, @"System32\LogFiles"), "*.log", MinAgeDays: 7)
+            ], Admin: true),
+            new("apps", "App caches", "Web caches of Discord, Spotify, Teams, Slack and Steam's store pages. The apps download them again.",
+                AppCaches(local, roaming), Ticked: false),
             new("installers", "Old installers in Downloads", "Setup files (.exe, .msi) you downloaded more than a month ago. They go to the Recycle Bin.",
             [
                 new(downloads, "*.exe", Deep: false, MinAgeDays: 30), new(downloads, "*.msi", Deep: false, MinAgeDays: 30),
@@ -69,11 +82,19 @@ internal static class Junk
         };
     }
 
-    /// <summary>The cache folders of every Chrome, Edge and Brave profile.</summary>
-    private static List<JunkPlace> BrowserCaches(string local)
+    /// <summary>The cache folders of every Chrome, Edge, Brave, Vivaldi, Opera and Firefox profile.</summary>
+    private static List<JunkPlace> BrowserCaches(string local, string roaming)
     {
         var places = new List<JunkPlace>();
-        foreach (var browser in new[] { @"Google\Chrome\User Data", @"Microsoft\Edge\User Data", @"BraveSoftware\Brave-Browser\User Data" })
+        // Opera keeps its cache under Local in a folder named like its profile (no "User Data" with profiles inside)
+        foreach (var opera in new[] { @"Opera Software\Opera Stable", @"Opera Software\Opera GX Stable" })
+            foreach (var cache in new[] { @"Cache\Cache_Data", "Code Cache", "GPUCache" })
+                if (Directory.Exists(Path.Combine(local, opera, cache))) places.Add(new JunkPlace(Path.Combine(local, opera, cache)));
+        var firefox = Path.Combine(local, @"Mozilla\Firefox\Profiles");
+        if (Directory.Exists(firefox))
+            foreach (var profile in Leftovers.Dirs(firefox))
+                if (Directory.Exists(Path.Combine(profile, "cache2"))) places.Add(new JunkPlace(Path.Combine(profile, "cache2")));
+        foreach (var browser in new[] { @"Google\Chrome\User Data", @"Microsoft\Edge\User Data", @"BraveSoftware\Brave-Browser\User Data", @"Vivaldi\User Data" })
         {
             var data = Path.Combine(local, browser);
             if (!Directory.Exists(data)) continue;
@@ -83,6 +104,30 @@ internal static class Junk
             places.Add(new JunkPlace(Path.Combine(data, "ShaderCache")));
             places.Add(new JunkPlace(Path.Combine(data, "GrShaderCache")));
         }
+        return places;
+    }
+
+    /// <summary>The old Internet cache and every Store app's web cache and temp files.</summary>
+    private static List<JunkPlace> WebCaches(string local)
+    {
+        var places = new List<JunkPlace> { new(Path.Combine(local, @"Microsoft\Windows\INetCache"), MinAgeDays: 1) };
+        var packages = Path.Combine(local, "Packages");
+        if (Directory.Exists(packages))
+            foreach (var app in Leftovers.Dirs(packages))
+                foreach (var cache in new[] { @"AC\INetCache", @"AC\Temp", "TempState" })
+                    if (Directory.Exists(Path.Combine(app, cache))) places.Add(new JunkPlace(Path.Combine(app, cache), MinAgeDays: 1));
+        return places;
+    }
+
+    /// <summary>The web caches of chat and music apps built on a browser (Electron), and Steam's built-in browser.</summary>
+    private static List<JunkPlace> AppCaches(string local, string roaming)
+    {
+        var places = new List<JunkPlace>();
+        foreach (var app in new[] { Path.Combine(roaming, "discord"), Path.Combine(roaming, "Slack"), Path.Combine(roaming, @"Microsoft\Teams") })
+            foreach (var cache in new[] { @"Cache\Cache_Data", "Code Cache", "GPUCache" })
+                if (Directory.Exists(Path.Combine(app, cache))) places.Add(new JunkPlace(Path.Combine(app, cache)));
+        foreach (var folder in new[] { Path.Combine(local, @"Spotify\Data"), Path.Combine(local, @"Steam\htmlcache") })
+            if (Directory.Exists(folder)) places.Add(new JunkPlace(folder));
         return places;
     }
 

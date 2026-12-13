@@ -3,6 +3,17 @@
 What changed in each version of CleanDeck. The newest version is always on the
 [releases page](https://github.com/athathin/CleanDeck/releases/latest), and CleanDeck installs it by itself (Settings › Updates).
 
+## 0.2.0 (13 Dec 2026)
+
+New:
+- **Clean up finds more**: the thumbnail cache, the old Internet cache and Store apps' web caches and temp files,
+  Windows log files older than a week (as administrator), Firefox, Opera and Vivaldi caches, and an "App caches" row
+  for Discord, Spotify, Teams, Slack and Steam's store pages (not ticked at first). Temporary files younger than a
+  day are still left alone, as a program may be using them.
+
+Bug fixes:
+- Tick boxes are in the app's own look (rounded, dark, purple when ticked) instead of Windows' white squares.
+
 ## 0.1.1 (13 Dec 2026)
 
 Bug fixes:
