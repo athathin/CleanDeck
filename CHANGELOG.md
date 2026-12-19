@@ -3,6 +3,13 @@
 What changed in each version of CleanDeck. The newest version is always on the
 [releases page](https://github.com/athathin/CleanDeck/releases/latest), and CleanDeck installs it by itself (Settings › System).
 
+## 0.3.2 (19 Dec 2026)
+
+Fixed:
+- The Settings window is now a normal window: it has its own taskbar button, other windows can go in front of it,
+  and minimizing it sends it to the taskbar instead of a small bar at the bottom of the screen. It still opens
+  over CleanDeck's window and closes with it.
+
 ## 0.3.1 (19 Dec 2026)
 
 Bug fixes:
