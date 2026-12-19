@@ -3,6 +3,16 @@
 What changed in each version of CleanDeck. The newest version is always on the
 [releases page](https://github.com/athathin/CleanDeck/releases/latest), and CleanDeck installs it by itself (Settings › System).
 
+## 0.3.1 (19 Dec 2026)
+
+Bug fixes:
+- The list no longer turns white while a program is being uninstalled (or anything else is running); it stays in the
+  app's look.
+
+Changed:
+- A new theme shows at once, no restart needed: the windows, the lists and the title bars change as soon as you pick
+  it, and Follow Windows follows Windows as it changes.
+
 ## 0.3.0 (13 Dec 2026)
 
 New:

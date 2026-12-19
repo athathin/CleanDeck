@@ -475,7 +475,7 @@ internal sealed partial class MainWindow : Window
         glyph.SetBinding(UIElement.VisibilityProperty, new Binding("GlyphVisibility"));
         glyph.SetValue(TextBlock.FontFamilyProperty, Ui.Icons);
         glyph.SetValue(TextBlock.FontSizeProperty, 16.0);
-        glyph.SetValue(TextBlock.ForegroundProperty, Ui.R("Muted"));
+        glyph.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         glyph.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
         glyph.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         holder.AppendChild(glyph);
@@ -493,7 +493,7 @@ internal sealed partial class MainWindow : Window
         // "new" badge
         var badge = new FrameworkElementFactory(typeof(Border));
         badge.SetBinding(UIElement.VisibilityProperty, new Binding("NewVisibility"));
-        badge.SetValue(Border.BackgroundProperty, Ui.R("Accent"));
+        badge.SetResourceReference(Border.BackgroundProperty, "Accent");
         badge.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
         badge.SetValue(Border.PaddingProperty, new Thickness(5, 0, 5, 1));
         badge.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 1, 0, 0));
@@ -510,7 +510,7 @@ internal sealed partial class MainWindow : Window
         note.SetBinding(TextBlock.TextProperty, new Binding("Note"));
         note.SetBinding(UIElement.VisibilityProperty, new Binding("NoteVisibility"));
         note.SetValue(TextBlock.FontSizeProperty, 11.5);
-        note.SetValue(TextBlock.ForegroundProperty, Ui.R("Muted"));
+        note.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         note.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
         words.AppendChild(note);
         // the user's own note, and advice (several versions)
@@ -518,14 +518,14 @@ internal sealed partial class MainWindow : Window
         mine.SetBinding(TextBlock.TextProperty, new Binding("UserNote") { StringFormat = "✎ {0}" });
         mine.SetBinding(UIElement.VisibilityProperty, new Binding("UserNoteVisibility"));
         mine.SetValue(TextBlock.FontSizeProperty, 11.5);
-        mine.SetValue(TextBlock.ForegroundProperty, Ui.R("Good"));
+        mine.SetResourceReference(TextBlock.ForegroundProperty, "Good");
         mine.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
         words.AppendChild(mine);
         var hint = new FrameworkElementFactory(typeof(TextBlock));
         hint.SetBinding(TextBlock.TextProperty, new Binding("Hint"));
         hint.SetBinding(UIElement.VisibilityProperty, new Binding("HintVisibility"));
         hint.SetValue(TextBlock.FontSizeProperty, 11.5);
-        hint.SetValue(TextBlock.ForegroundProperty, Ui.R("Warn"));
+        hint.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
         hint.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
         hint.SetBinding(FrameworkElement.ToolTipProperty, new Binding("Hint"));
         words.AppendChild(hint);
