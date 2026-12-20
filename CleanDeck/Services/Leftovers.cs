@@ -300,6 +300,11 @@ internal static partial class Leftovers
         bool Sure(string norm, bool strong) => strong && !otherKeys.Contains(norm);
         var otherUninstallKeys = installed.Select(p => p.Key?.Shown).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
         var otherExeNames = otherFiles.Select(Path.GetFileName).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Windows' trace folders, read once for all programs (Prefetch alone holds hundreds of files)
+        var dumps = places.CrashDumps.SelectMany(d => TopFiles(d, "*.dmp")).ToList();
+        var reports = places.ErrorReports.SelectMany(Dirs).ToList();
+        var prefetch = places.Prefetch.SelectMany(d => TopFiles(d, "*.pf")).ToList();
+        var downloads = places.Downloads.SelectMany(d => TopFiles(d, "*.*")).Where(f => InstallerTypes.Contains(Path.GetExtension(f))).ToList();
 
         foreach (var p in removed)
         {
@@ -420,25 +425,22 @@ internal static partial class Leftovers
             {
                 bool Own(string exe) => OwnExe(exe, keys) && !otherKeys.Contains(Norm(Path.GetFileNameWithoutExtension(exe)));
                 string? Which(string? name) => name is null ? null : mineExes.FirstOrDefault(e => string.Equals(e, name, StringComparison.OrdinalIgnoreCase));
-                foreach (var dir in places.CrashDumps)
-                    foreach (var f in TopFiles(dir, "*.dmp"))
-                        if (Which(DumpExe(Path.GetFileName(f))) is { } exe)
-                            found.Add(new Leftover(LeftoverKind.File, f, "A crash report of the program (" + exe + ")", Own(exe)));
-                foreach (var dir in places.ErrorReports)
-                    foreach (var d in Dirs(dir))
-                        if (Which(ReportExe(Path.GetFileName(d))) is { } exe)
-                            found.Add(new Leftover(LeftoverKind.Folder, d, "An error report about the program (" + exe + ")", Own(exe)));
-                foreach (var dir in places.Prefetch)
-                    foreach (var f in TopFiles(dir, "*.pf"))
-                        if (PrefetchExe(Path.GetFileName(f)) is { } pf && mineExes.FirstOrDefault(e => PrefetchMatches(pf, e)) is { } exe)
-                            found.Add(new Leftover(LeftoverKind.File, f, "Windows' launch cache for the program (" + exe + ")", Own(exe)));
+                foreach (var f in dumps)
+                    if (Which(DumpExe(Path.GetFileName(f))) is { } exe)
+                        found.Add(new Leftover(LeftoverKind.File, f, "A crash report of the program (" + exe + ")", Own(exe)));
+                foreach (var d in reports)
+                    if (Which(ReportExe(Path.GetFileName(d))) is { } exe)
+                        found.Add(new Leftover(LeftoverKind.Folder, d, "An error report about the program (" + exe + ")", Own(exe)));
+                foreach (var f in prefetch)
+                    if (PrefetchExe(Path.GetFileName(f)) is { } pf && mineExes.FirstOrDefault(e => PrefetchMatches(pf, e)) is { } exe)
+                        found.Add(new Leftover(LeftoverKind.File, f, "Windows' launch cache for the program (" + exe + ")", Own(exe)));
             }
 
             // the installer it came from, still in Downloads (only "maybe": the user may want it again)
             var strong = keys.Where(k => k.Strong && k.Norm.Length >= 3 && !otherKeys.Contains(k.Norm)).Select(k => k.Norm).ToHashSet();
-            foreach (var dir in places.Downloads)
-                foreach (var f in TopFiles(dir, "*.*"))
-                    if (InstallerTypes.Contains(Path.GetExtension(f)) && strong.Contains(InstallerName(Path.GetFileNameWithoutExtension(f))))
+            if (strong.Count > 0)
+                foreach (var f in downloads)
+                    if (strong.Contains(InstallerName(Path.GetFileNameWithoutExtension(f))))
                         found.Add(new Leftover(LeftoverKind.File, f, "Looks like the installer it came from (in Downloads)", false));
         }
         // what a watched install added (still kept away from anything an installed program uses)
@@ -522,7 +524,7 @@ internal static partial class Leftovers
     /// <summary>"OverDisk_Setup_v1.2.3 (1)" → "overdisk": the name an installer file carries, without versions and setup words.</summary>
     internal static string InstallerName(string stem)
     {
-        var words = Regex.Split(stem, @"[^\p{L}\p{N}]+").Where(w => w.Length > 0 && !InstallerWords.Contains(w) && !VersionWord().IsMatch(w));
+        var words = NonWord().Split(stem).Where(w => w.Length > 0 && !InstallerWords.Contains(w) && !VersionWord().IsMatch(w));
         var name = Norm(string.Concat(words));
         return InstallerSuffix().Replace(name, "");
     }
@@ -538,6 +540,9 @@ internal static partial class Leftovers
 
     [GeneratedRegex(@"^(.+)-[0-9A-F]{8}\.pf$", RegexOptions.IgnoreCase)]
     private static partial Regex PrefetchName();
+
+    [GeneratedRegex(@"[^\p{L}\p{N}]+")]
+    private static partial Regex NonWord();
 
     [GeneratedRegex(@"^v?\d+[a-z]?$", RegexOptions.IgnoreCase)]
     private static partial Regex VersionWord();
