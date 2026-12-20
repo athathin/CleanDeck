@@ -3,6 +3,15 @@
 What changed in each version of CleanDeck. The newest version is always on the
 [releases page](https://github.com/athathin/CleanDeck/releases/latest), and CleanDeck installs it by itself (Settings › System).
 
+## 0.3.3 (20 Dec 2026)
+
+Fixed:
+- After an uninstall, the leftover scan now also finds what Windows itself keeps about the program: crash dumps
+  (AppData\Local\CrashDumps), Windows error reports, and Prefetch launch-cache files. They are matched by the
+  program's own exe names, which are read before the uninstaller runs.
+- An installer in Downloads that looks like the one the program came from is offered too (unticked, so it's only
+  removed when you tick it).
+
 ## 0.3.2 (19 Dec 2026)
 
 Fixed:

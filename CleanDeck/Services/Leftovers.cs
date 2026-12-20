@@ -33,6 +33,29 @@ internal sealed class ScanPlaces
     /// <summary>Run keys and App Paths keys: values / keys there that point into a removed folder.</summary>
     public required IReadOnlyList<RegPlace> RunKeys { get; init; }
     public required IReadOnlyList<RegPlace> AppPaths { get; init; }
+    /// <summary>Where Windows keeps crash dumps (files named after the exe that crashed).</summary>
+    public IReadOnlyList<string> CrashDumps { get; init; } = [];
+    /// <summary>Windows Error Reporting's folders (report folders named after the exe).</summary>
+    public IReadOnlyList<string> ErrorReports { get; init; } = [];
+    /// <summary>Windows' Prefetch folder (launch caches named after the exe).</summary>
+    public IReadOnlyList<string> Prefetch { get; init; } = [];
+    /// <summary>Download folders: an installer named like the program is offered as "maybe".</summary>
+    public IReadOnlyList<string> Downloads { get; init; } = [];
+
+    private static List<string> Existing(params string[] dirs) =>
+        dirs.Where(r => r.Length > 0 && Directory.Exists(r)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>The user's Downloads folder, also when it was moved.</summary>
+    private static string DownloadsFolder()
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders");
+            if (k?.GetValue("{374DE290-123F-4565-9164-39C4925E467B}") is string s && s.Length > 0) return Environment.ExpandEnvironmentVariables(s);
+        }
+        catch { }
+        return Path.Combine(Sf(Environment.SpecialFolder.UserProfile), "Downloads");
+    }
 
     private static string Sf(Environment.SpecialFolder f) => Environment.GetFolderPath(f);
 
@@ -75,7 +98,14 @@ internal sealed class ScanPlaces
                     new(RegistryHive.CurrentUser, RegistryView.Registry64, appPaths),
                     new(RegistryHive.LocalMachine, RegistryView.Registry64, appPaths),
                     new(RegistryHive.LocalMachine, RegistryView.Registry32, appPaths)
-                ]
+                ],
+                CrashDumps = Existing(Path.Combine(local, "CrashDumps")),
+                ErrorReports = Existing(
+                    Path.Combine(local, @"Microsoft\Windows\WER\ReportArchive"), Path.Combine(local, @"Microsoft\Windows\WER\ReportQueue"),
+                    Path.Combine(Sf(Environment.SpecialFolder.CommonApplicationData), @"Microsoft\Windows\WER\ReportArchive"),
+                    Path.Combine(Sf(Environment.SpecialFolder.CommonApplicationData), @"Microsoft\Windows\WER\ReportQueue")),
+                Prefetch = Existing(Path.Combine(Sf(Environment.SpecialFolder.Windows), "Prefetch")),
+                Downloads = Existing(DownloadsFolder())
             };
         }
     }
@@ -253,7 +283,8 @@ internal static partial class Leftovers
     /// are never offered). <paramref name="sizeOf"/> works out folder sizes (null = leave them 0).
     /// </summary>
     public static List<Leftover> Scan(IReadOnlyList<InstalledProgram> removed, IReadOnlyList<InstalledProgram> installed, ScanPlaces places,
-        Func<string, long>? sizeOf = null, CancellationToken ct = default, IReadOnlyList<Leftover>? tracked = null)
+        Func<string, long>? sizeOf = null, CancellationToken ct = default, IReadOnlyList<Leftover>? tracked = null,
+        IReadOnlyDictionary<string, List<string>>? exes = null)
     {
         var found = new List<Leftover>();
         var otherFolders = installed.Select(p => p.Folder).OfType<string>().ToList();
@@ -268,6 +299,7 @@ internal static partial class Leftovers
         bool HoldsOther(string path) => otherFolders.Any(o => IsInside(o, path) || IsInside(path, o)) || otherFiles.Any(f => IsInside(f, path));
         bool Sure(string norm, bool strong) => strong && !otherKeys.Contains(norm);
         var otherUninstallKeys = installed.Select(p => p.Key?.Shown).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var otherExeNames = otherFiles.Select(Path.GetFileName).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         foreach (var p in removed)
         {
@@ -380,6 +412,34 @@ internal static partial class Leftovers
                         found.Add(new Leftover(LeftoverKind.Key, ap.Child(name).Full, "Lets Windows find the program by name", true, Reg: ap.Child(name)));
                 }
             }
+
+            // what Windows itself kept about its exes: crash dumps, error reports, launch caches
+            var mineExes = (exes is not null && exes.TryGetValue(p.Id, out var before) ? before : []).Concat(ProgramExes(p))
+                .Where(e => !otherExeNames.Contains(e)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (mineExes.Count > 0)
+            {
+                bool Own(string exe) => OwnExe(exe, keys) && !otherKeys.Contains(Norm(Path.GetFileNameWithoutExtension(exe)));
+                string? Which(string? name) => name is null ? null : mineExes.FirstOrDefault(e => string.Equals(e, name, StringComparison.OrdinalIgnoreCase));
+                foreach (var dir in places.CrashDumps)
+                    foreach (var f in TopFiles(dir, "*.dmp"))
+                        if (Which(DumpExe(Path.GetFileName(f))) is { } exe)
+                            found.Add(new Leftover(LeftoverKind.File, f, "A crash report of the program (" + exe + ")", Own(exe)));
+                foreach (var dir in places.ErrorReports)
+                    foreach (var d in Dirs(dir))
+                        if (Which(ReportExe(Path.GetFileName(d))) is { } exe)
+                            found.Add(new Leftover(LeftoverKind.Folder, d, "An error report about the program (" + exe + ")", Own(exe)));
+                foreach (var dir in places.Prefetch)
+                    foreach (var f in TopFiles(dir, "*.pf"))
+                        if (PrefetchExe(Path.GetFileName(f)) is { } pf && mineExes.FirstOrDefault(e => PrefetchMatches(pf, e)) is { } exe)
+                            found.Add(new Leftover(LeftoverKind.File, f, "Windows' launch cache for the program (" + exe + ")", Own(exe)));
+            }
+
+            // the installer it came from, still in Downloads (only "maybe": the user may want it again)
+            var strong = keys.Where(k => k.Strong && k.Norm.Length >= 3 && !otherKeys.Contains(k.Norm)).Select(k => k.Norm).ToHashSet();
+            foreach (var dir in places.Downloads)
+                foreach (var f in TopFiles(dir, "*.*"))
+                    if (InstallerTypes.Contains(Path.GetExtension(f)) && strong.Contains(InstallerName(Path.GetFileNameWithoutExtension(f))))
+                        found.Add(new Leftover(LeftoverKind.File, f, "Looks like the installer it came from (in Downloads)", false));
         }
         // what a watched install added (still kept away from anything an installed program uses)
         var mine = removed.SelectMany(Keys).Select(x => x.Norm).ToHashSet();
@@ -398,6 +458,92 @@ internal static partial class Leftovers
         }
         return Tidy(found, sizeOf);
     }
+
+    // ---------- exes ----------
+
+    /// <summary>
+    /// The exe names of a program, from its folder (3 levels down) and its uninstaller / icon when they're inside it.
+    /// Names too general to say anything ("setup.exe", "unins000.exe") are left out. Read it before the uninstaller
+    /// runs: afterwards the folder is usually gone.
+    /// </summary>
+    public static List<string> ProgramExes(InstalledProgram p)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (p.Folder is { } folder)
+        {
+            foreach (var f in ExeFiles(folder, 3).Take(300)) names.Add(Path.GetFileName(f));
+            foreach (var exe in new[] { p.UninstallString is { } u ? Commands.Split(u).Exe : null, p.IconSpec is { } i ? IconFile(i) : null })
+                if (exe is not null && exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && IsInside(exe, folder)) names.Add(Path.GetFileName(exe));
+        }
+        return names.Where(n => !GenericExe(n)).ToList();
+    }
+
+    private static IEnumerable<string> ExeFiles(string dir, int depth)
+    {
+        foreach (var f in TopFiles(dir, "*.exe")) yield return f;
+        if (depth > 1)
+            foreach (var d in Dirs(dir))
+                foreach (var f in ExeFiles(d, depth - 1)) yield return f;
+    }
+
+    internal static bool GenericExe(string name)
+    {
+        var s = Norm(Path.GetFileNameWithoutExtension(name));
+        return s.Length < 3 || Generic.Contains(s) || UninstallerExe().IsMatch(s);
+    }
+
+    /// <summary>True when the exe's name is the program's own (holds or is held by one of its strong names).</summary>
+    internal static bool OwnExe(string exe, List<(string Norm, bool Strong)> keys)
+    {
+        var s = Norm(Path.GetFileNameWithoutExtension(exe));
+        return keys.Any(k => k.Strong && k.Norm.Length >= 3 && (s.Contains(k.Norm) || s.Length >= 4 && k.Norm.Contains(s)));
+    }
+
+    /// <summary>"OverDisk.exe.22936.dmp" / "OverDisk.exe(1).22936.dmp" → "OverDisk.exe".</summary>
+    internal static string? DumpExe(string file) => DumpName().Match(file) is { Success: true } m ? m.Groups[1].Value : null;
+
+    /// <summary>"AppCrash_OverDisk.exe_1f2e…_…" → "OverDisk.exe".</summary>
+    internal static string? ReportExe(string folder) => ReportName().Match(folder) is { Success: true } m ? m.Groups[1].Value : null;
+
+    /// <summary>"OVERDISK.EXE-C40502DC.pf" → "OVERDISK.EXE" (Windows cuts the name to 29 characters).</summary>
+    internal static string? PrefetchExe(string file) => PrefetchName().Match(file) is { Success: true } m ? m.Groups[1].Value : null;
+
+    private static bool PrefetchMatches(string pf, string exe) =>
+        string.Equals(pf, exe, StringComparison.OrdinalIgnoreCase) || pf.Length == 29 && exe.Length > 29 && exe.StartsWith(pf, StringComparison.OrdinalIgnoreCase);
+
+    private static readonly HashSet<string> InstallerTypes = new(StringComparer.OrdinalIgnoreCase) { ".exe", ".msi", ".zip", ".7z", ".rar" };
+
+    private static readonly HashSet<string> InstallerWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "setup", "installer", "install", "x64", "x86", "win", "win32", "win64", "windows", "amd64", "arm64", "full", "portable",
+        "latest", "release", "final", "offline", "web", "en", "us", "bit", "64bit", "32bit"
+    };
+
+    /// <summary>"OverDisk_Setup_v1.2.3 (1)" → "overdisk": the name an installer file carries, without versions and setup words.</summary>
+    internal static string InstallerName(string stem)
+    {
+        var words = Regex.Split(stem, @"[^\p{L}\p{N}]+").Where(w => w.Length > 0 && !InstallerWords.Contains(w) && !VersionWord().IsMatch(w));
+        var name = Norm(string.Concat(words));
+        return InstallerSuffix().Replace(name, "");
+    }
+
+    [GeneratedRegex(@"^(unins|uninst|uninstall|uninstaller)\d*$")]
+    private static partial Regex UninstallerExe();
+
+    [GeneratedRegex(@"^(.+?\.exe)(\(\d+\))?\.\d+\.dmp$", RegexOptions.IgnoreCase)]
+    private static partial Regex DumpName();
+
+    [GeneratedRegex(@"^[A-Za-z]+_(.+?\.exe)_", RegexOptions.IgnoreCase)]
+    private static partial Regex ReportName();
+
+    [GeneratedRegex(@"^(.+)-[0-9A-F]{8}\.pf$", RegexOptions.IgnoreCase)]
+    private static partial Regex PrefetchName();
+
+    [GeneratedRegex(@"^v?\d+[a-z]?$", RegexOptions.IgnoreCase)]
+    private static partial Regex VersionWord();
+
+    [GeneratedRegex(@"(setup|installer|install)$")]
+    private static partial Regex InstallerSuffix();
 
     /// <summary>Each thing once, nothing inside something already listed (sure wins), folders with their sizes.</summary>
     private static List<Leftover> Tidy(List<Leftover> found, Func<string, long>? sizeOf)

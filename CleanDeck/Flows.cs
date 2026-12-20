@@ -79,12 +79,17 @@ internal static partial class Flows
         }
 
         var results = new List<UninstallResult>();
+        var exes = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase); // read before the folder goes
         foreach (var p in programs)
         {
             if (p.UninstallerMissing) { results.Add(new UninstallResult(p, Outcome.NoUninstaller)); continue; }
             try
             {
-                results.Add(Work.Run(owner, (p.IsStore ? "Removing " : "Uninstalling ") + p.Name, (pr, ct) => Uninstaller.Run(p, beQuiet && many, pr, ct)));
+                results.Add(Work.Run(owner, (p.IsStore ? "Removing " : "Uninstalling ") + p.Name, (pr, ct) =>
+                {
+                    if (!p.IsStore) exes[p.Id] = Services.Leftovers.ProgramExes(p);
+                    return Uninstaller.Run(p, beQuiet && many, pr, ct);
+                }));
             }
             catch (OperationCanceledException) { results.Add(new UninstallResult(p, Programs.StillInstalled(p) ? Outcome.StillThere : Outcome.Removed, "CleanDeck stopped waiting.")); }
             catch (Exception e)
@@ -104,7 +109,7 @@ internal static partial class Flows
         else orphans.Clear();
 
         var lines = results.Select(Line).ToList();
-        if (gone.Count > 0) lines.Add(Leftovers(owner, gone));
+        if (gone.Count > 0) lines.Add(Leftovers(owner, gone, exes));
         Dialog.Tell(owner, results.All(r => r.Outcome == Outcome.Removed) || orphans.Count > 0 && results.All(r => r.Outcome is Outcome.Removed or Outcome.NoUninstaller) ? "Done" : "Finished, with problems",
             string.Join("\n", lines.Where(l => l.Length > 0)), width: 480);
         return true;
@@ -119,7 +124,7 @@ internal static partial class Flows
     };
 
     /// <summary>Looks for what the removed programs left, lets the user choose, removes it (with a backup). Returns a line for the summary.</summary>
-    private static string Leftovers(Window owner, List<InstalledProgram> gone)
+    private static string Leftovers(Window owner, List<InstalledProgram> gone, Dictionary<string, List<string>> exes)
     {
         var names = gone.Count == 1 ? gone[0].Name : Text.Count(gone.Count, "program", "programs");
         List<Leftover> found;
@@ -133,7 +138,7 @@ internal static partial class Flows
                 // what watched installs of these programs added
                 var traces = Tracking.List();
                 var tracked = Tracking.StillThere(gone.SelectMany(g => Tracking.For(g, traces)).Distinct());
-                return Services.Leftovers.Scan(gone, installed, ScanPlaces.Default, Native.FolderSize, ct, tracked);
+                return Services.Leftovers.Scan(gone, installed, ScanPlaces.Default, Native.FolderSize, ct, tracked, exes);
             });
         }
         catch (OperationCanceledException) { return "The search for leftovers was stopped."; }
