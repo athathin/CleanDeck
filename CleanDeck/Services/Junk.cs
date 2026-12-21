@@ -3,8 +3,12 @@ using System.Runtime.InteropServices;
 
 namespace CleanDeck.Services;
 
-/// <summary>Where a kind of junk is: files matching <see cref="Pattern"/> in <see cref="Folder"/> (and below, when <see cref="Deep"/>), older than <see cref="MinAgeDays"/>.</summary>
-internal sealed record JunkPlace(string Folder, string Pattern = "*", bool Deep = true, int MinAgeDays = 0);
+/// <summary>
+/// Where a kind of junk is: files matching <see cref="Pattern"/> in <see cref="Folder"/> (and below, when <see cref="Deep"/>), older than
+/// <see cref="MinAgeDays"/>. <see cref="Unpacked"/>: a whole old copy of a .NET app's unpacked files, removed with its folder unless an app
+/// started using it since it was measured.
+/// </summary>
+internal sealed record JunkPlace(string Folder, string Pattern = "*", bool Deep = true, int MinAgeDays = 0, bool Unpacked = false);
 
 internal enum JunkWay
 {
@@ -25,7 +29,7 @@ internal sealed record JunkFound(JunkKind Kind, IReadOnlyList<string> Files, lon
 internal sealed record JunkResult(long Freed, int Deleted, int Skipped);
 
 /// <summary>
-/// Junk files: temporary files, crash dumps and error reports, Windows Update and Delivery Optimization downloads,
+/// Junk files: temporary files, old copies of unpacked .NET apps, crash dumps and error reports, Windows Update and Delivery Optimization downloads,
 /// graphics shader caches, browser caches, old installers in Downloads and the Recycle Bin. Files in use are skipped.
 /// </summary>
 internal static class Junk
@@ -42,7 +46,10 @@ internal static class Junk
         return new List<JunkKind>
         {
             new("temp", "Temporary files", "Files programs left in your temp folder (older than a day).", [new(Path.GetTempPath().TrimEnd('\\'), MinAgeDays: 1)]),
-            new("wintemp", "Windows' temporary files", "Windows' own temp folder (older than a day).", [new(Path.Combine(windows, "Temp"), MinAgeDays: 1)], Admin: true),
+            new("wintemp", "Windows' temporary files", "Windows' own temp folders (older than a day), installers' leftovers too.",
+                [new(Path.Combine(windows, "Temp"), MinAgeDays: 1), new(Path.Combine(windows, "SystemTemp"), MinAgeDays: 1)], Admin: true),
+            new("unpacked", "Old copies of unpacked apps", "Every new version of a .NET app (the Deck apps too) unpacks itself again. Older copies no app is using go; the newest stays.",
+                OldUnpacked(UnpackRoot())),
             new("dumps", "Crash dumps and error reports", "Memory dumps and reports written when programs or Windows crashed.",
             [
                 new(Path.Combine(local, "CrashDumps")), new(Path.Combine(windows, "Minidump")), new(windows, "MEMORY.DMP", Deep: false),
@@ -65,10 +72,11 @@ internal static class Junk
                 [new(Path.Combine(local, @"Microsoft\Windows\Explorer"), "thumbcache_*.db", Deep: false)]),
             new("webcache", "Internet and app web caches", "Web pages saved by Windows and by Store apps (the old Internet cache, app web views, app temp files).",
                 WebCaches(local)),
-            new("logs", "Windows log files", "Setup and servicing logs Windows writes (older than a week). Only needed to look into old problems.",
+            new("logs", "Windows log files", "Setup and servicing logs Windows writes (older than a week; its finished update logs after a day). Only needed to look into old problems.",
             [
                 new(Path.Combine(windows, "Logs"), "*.log", MinAgeDays: 7), new(Path.Combine(windows, "Logs"), "*.etl", MinAgeDays: 7),
-                new(Path.Combine(windows, "Logs"), "*.cab", MinAgeDays: 7), new(Path.Combine(windows, "Panther"), "*.log", MinAgeDays: 7),
+                new(Path.Combine(windows, "Logs"), "*.cab", MinAgeDays: 7), new(Path.Combine(windows, @"Logs\CBS"), "CbsPersist_*.log", Deep: false, MinAgeDays: 1),
+                new(Path.Combine(windows, "Panther"), "*.log", MinAgeDays: 7),
                 new(Path.Combine(windows, @"System32\LogFiles"), "*.log", MinAgeDays: 7)
             ], Admin: true),
             new("apps", "App caches", "Web caches of Discord, Spotify, Teams, Slack and Steam's store pages. The apps download them again.",
@@ -139,6 +147,7 @@ internal static class Junk
             return new JunkFound(kind, [], SHQueryRecycleBin(null, ref info) == 0 ? info.Bytes : 0);
         }
         var files = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // places may overlap (CBS logs, Windows' logs)
         long size = 0;
         foreach (var place in kind.Places)
         {
@@ -151,7 +160,8 @@ internal static class Junk
                 {
                     ct.ThrowIfCancellationRequested();
                     if (place.MinAgeDays > 0 && f.LastWriteTime > before) continue;
-                    if (Kept(f.FullName)) continue;
+                    if (!place.Unpacked && Kept(f.FullName)) continue;
+                    if (!seen.Add(f.FullName)) continue;
                     files.Add(f.FullName);
                     size += f.Length;
                 }
@@ -165,10 +175,47 @@ internal static class Junk
     /// <summary>
     /// Files never cleaned, however old: the parts .NET apps unpack into the temp folder's ".net" folder when they start (every
     /// Deck app, CleanDeck too). They stay old while the app keeps using them, and an app whose graphics files went missing
-    /// draws only a white window.
+    /// draws only a white window. Old copies no app is using are cleaned by their own kind (<see cref="OldUnpacked"/>).
     /// </summary>
     internal static bool Kept(string path) =>
         path.Contains(@"\.net\", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Where .NET apps unpack themselves: %TEMP%\.net, unless DOTNET_BUNDLE_EXTRACT_BASE_DIR moves it.</summary>
+    private static string UnpackRoot() =>
+        Environment.GetEnvironmentVariable("DOTNET_BUNDLE_EXTRACT_BASE_DIR") is { Length: > 0 } dir ? dir : Path.Combine(Path.GetTempPath(), ".net");
+
+    /// <summary>
+    /// The unpacked copies (.net\&lt;app&gt;\&lt;copy&gt;) that can go: not the newest of their app, a day old at least, and not in use.
+    /// The newest stays even when the app isn't running, so its next start doesn't unpack again.
+    /// </summary>
+    internal static List<JunkPlace> OldUnpacked(string root)
+    {
+        var places = new List<JunkPlace>();
+        if (!Directory.Exists(root)) return places;
+        var dayAgo = DateTime.Now.AddDays(-1);
+        foreach (var app in Leftovers.Dirs(root))
+            foreach (var copy in Leftovers.Dirs(app).Select(d => new DirectoryInfo(d)).OrderByDescending(d => d.CreationTime).Skip(1))
+                if (copy.CreationTime < dayAgo && (copy.Attributes & FileAttributes.ReparsePoint) == 0 && !InUse(copy.FullName))
+                    places.Add(new JunkPlace(copy.FullName, Unpacked: true));
+        return places;
+    }
+
+    /// <summary>
+    /// A running app keeps the libraries it loaded from its copy mapped, and Windows won't open a mapped file for writing.
+    /// One such file is enough: the whole copy is in use.
+    /// </summary>
+    internal static bool InUse(string copy)
+    {
+        try
+        {
+            foreach (var dll in Directory.EnumerateFiles(copy, "*.dll"))
+                try { new FileStream(dll, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete).Dispose(); }
+                catch (FileNotFoundException) { }
+                catch (Exception) { return true; }
+        }
+        catch (Exception e) { Log.Write(e, "Unpacked " + copy); return true; }
+        return false;
+    }
 
     /// <summary>Removes what was found (files in use are skipped), then the folders it leaves empty.</summary>
     public static JunkResult Clean(JunkFound found, IProgress<Step>? progress, CancellationToken ct)
@@ -180,10 +227,17 @@ internal static class Junk
         }
         long freed = 0;
         int deleted = 0, skipped = 0;
+        // an old copy an app started from since the scan stays whole (a copy missing some files draws a white window)
+        var busy = found.Kind.Places.Where(p => p.Unpacked && Directory.Exists(p.Folder) && InUse(p.Folder)).Select(p => p.Folder + "\\").ToList();
         for (var i = 0; i < found.Files.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
             var file = found.Files[i];
+            if (busy.Count > 0 && busy.Exists(b => file.StartsWith(b, StringComparison.OrdinalIgnoreCase)))
+            {
+                skipped++;
+                continue;
+            }
             if (i % 50 == 0) progress?.Report(new Step((double)i / found.Files.Count, file));
             try
             {
@@ -202,7 +256,7 @@ internal static class Junk
         // folders emptied by the clean-up (never the places themselves)
         if (found.Kind.Way == JunkWay.Delete)
             foreach (var place in found.Kind.Places.Where(p => p.Deep && Directory.Exists(p.Folder)))
-                RemoveEmpty(place.Folder, top: true);
+                RemoveEmpty(place.Folder, top: !place.Unpacked);   // an old unpacked copy's own folder goes too
         return new JunkResult(freed, deleted, skipped);
     }
 

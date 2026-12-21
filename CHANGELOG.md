@@ -3,6 +3,18 @@
 What changed in each version of CleanDeck. The newest version is always on the
 [releases page](https://github.com/athathin/CleanDeck/releases/latest), and CleanDeck installs it by itself (Settings › System).
 
+## 0.3.4 (21 Dec 2026)
+
+Fixed:
+- Clean up found far less than other cleaners on the same PC. It now also looks in:
+  - **Old copies of unpacked apps**: every new version of a .NET app (the Deck apps too) unpacks itself again into
+    the temp folder, and the old copies stayed, often over 100 MB each. Copies no app is using go; each app's newest
+    copy stays, and so does any copy an app is running from.
+  - **Windows' SystemTemp folder**: newer Windows 11 keeps its own temporary files there (installers leave big
+    leftovers in it). It's part of "Windows' temporary files", older than a day.
+  - **Finished Windows update logs** (CBS "CbsPersist" logs) after a day, not a week.
+- A file two places both cover is counted once.
+
 ## 0.3.3 (20 Dec 2026)
 
 Fixed:
