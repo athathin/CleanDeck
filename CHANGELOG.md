@@ -3,6 +3,11 @@
 What changed in each version of CleanDeck. The newest version is always on the
 [releases page](https://github.com/athathin/CleanDeck/releases/latest), and CleanDeck installs it by itself (Settings › System).
 
+## 0.3.6 (22 Dec 2026)
+
+Changed:
+- Reading the list of installed programs lets go of the Windows registry right away, so CleanDeck holds on to less.
+
 ## 0.3.5 (22 Dec 2026)
 
 Fixed:

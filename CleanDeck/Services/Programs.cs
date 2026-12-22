@@ -21,7 +21,11 @@ internal sealed record RegPlace(RegistryHive Hive, RegistryView View, string Key
 
     public RegistryKey? Open(bool writable = false)
     {
-        try { return RegistryKey.OpenBaseKey(Hive, View).OpenSubKey(Key, writable); }
+        try
+        {
+            using var root = RegistryKey.OpenBaseKey(Hive, View);
+            return root.OpenSubKey(Key, writable);
+        }
         catch { return null; }
     }
 
