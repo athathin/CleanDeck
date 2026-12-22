@@ -3,6 +3,17 @@
 What changed in each version of CleanDeck. The newest version is always on the
 [releases page](https://github.com/athathin/CleanDeck/releases/latest), and CleanDeck installs it by itself (Settings › System).
 
+## 0.3.5 (22 Dec 2026)
+
+Fixed:
+- Removing a folder on another drive while one of its files is in use no longer loses the backup of the files already
+  removed: it stays in History and can be put back.
+- Put back can be tried again for whatever couldn't go back the first time.
+- Clean up leaves files alone that arrived in the temp folder today, also when they carry an old date (an installer's
+  unpacked files), and finds old installers in a Downloads folder that was moved.
+- An update whose download stalls no longer keeps CleanDeck from opening: after 30 seconds without any data it gives up, CleanDeck starts
+  as it is, and the update is tried again later.
+
 ## 0.3.4 (21 Dec 2026)
 
 Fixed:

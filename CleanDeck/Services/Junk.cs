@@ -41,7 +41,7 @@ internal static class Junk
         var local = Sf(Environment.SpecialFolder.LocalApplicationData);
         var windows = Sf(Environment.SpecialFolder.Windows);
         var programData = Sf(Environment.SpecialFolder.CommonApplicationData);
-        var downloads = Path.Combine(Sf(Environment.SpecialFolder.UserProfile), "Downloads");
+        var downloads = ScanPlaces.DownloadsFolder();
         var roaming = Sf(Environment.SpecialFolder.ApplicationData);
         return new List<JunkKind>
         {
@@ -159,7 +159,8 @@ internal static class Junk
                 foreach (var f in new DirectoryInfo(place.Folder).EnumerateFiles(place.Pattern, options))
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (place.MinAgeDays > 0 && f.LastWriteTime > before) continue;
+                    // (an installer's unpacked files keep their old "changed" date: when they came here counts too)
+                    if (place.MinAgeDays > 0 && (f.LastWriteTime > before || f.CreationTime > before)) continue;
                     if (!place.Unpacked && Kept(f.FullName)) continue;
                     if (!seen.Add(f.FullName)) continue;
                     files.Add(f.FullName);

@@ -46,7 +46,7 @@ internal sealed class ScanPlaces
         dirs.Where(r => r.Length > 0 && Directory.Exists(r)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>The user's Downloads folder, also when it was moved.</summary>
-    private static string DownloadsFolder()
+    internal static string DownloadsFolder()
     {
         try
         {

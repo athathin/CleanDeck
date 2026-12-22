@@ -20,6 +20,10 @@ internal sealed class BackupItem
     public RegistryValueKind ValueKind { get; set; }
     /// <summary>A value's data: text, a number, lines joined by \0, or base64 for binary.</summary>
     public string? ValueData { get; set; }
+    /// <summary>The copy is whole, but not everything could be removed (a file in use): putting back fills in what's missing.</summary>
+    public bool Partial { get; set; }
+    /// <summary>Put back already (the rest of a clean-up can be tried again).</summary>
+    public bool Restored { get; set; }
 }
 
 /// <summary>A clean-up that can be undone: what was removed and where its copies are.</summary>
@@ -49,7 +53,7 @@ internal static class Backup
         Directory.CreateDirectory(folder);
         var record = new BackupRecord { Title = title, When = DateTime.Now, Folder = folder };
         var failed = new List<string>();
-        var n = 0;
+        int n = 0, removed = 0;
         foreach (var item in items)
         {
             ct.ThrowIfCancellationRequested();
@@ -57,7 +61,8 @@ internal static class Backup
             n++;
             try
             {
-                if (RemoveOne(item, folder, n) is { } saved) record.Items.Add(saved);
+                // written down as soon as its copy is made, before anything is deleted: whatever happens next can be put back
+                if (RemoveOne(item, folder, n, saved => { record.Items.Add(saved); Save(record); })) removed++;
             }
             catch (Exception e)
             {
@@ -67,70 +72,92 @@ internal static class Backup
             Save(record);
         }
         if (record.Items.Count == 0) { try { Directory.Delete(folder, true); } catch { } }
-        return new RemoveResult(record, record.Items.Count, failed);
+        return new RemoveResult(record, removed, failed);
     }
 
-    private static BackupItem? RemoveOne(Leftover item, string folder, int n)
+    /// <summary>Removes one thing; <paramref name="keep"/> gets its record once the copy exists. False when it wasn't there any more.</summary>
+    private static bool RemoveOne(Leftover item, string folder, int n, Action<BackupItem> keep)
     {
         switch (item.Kind)
         {
             case LeftoverKind.Folder:
             case LeftoverKind.File:
             {
-                if (!File.Exists(item.Path) && !Directory.Exists(item.Path)) return null;
+                if (!File.Exists(item.Path) && !Directory.Exists(item.Path)) return false;
                 var stored = Path.Combine("files", n.ToString());
                 Directory.CreateDirectory(Path.Combine(folder, "files"));
-                MoveAway(item.Path, Path.Combine(folder, stored), item.Kind == LeftoverKind.Folder);
-                return new BackupItem { Kind = item.Kind, Original = item.Path, Stored = stored };
+                var saved = new BackupItem { Kind = item.Kind, Original = item.Path, Stored = stored, Partial = true };
+                MoveAway(item.Path, Path.Combine(folder, stored), item.Kind == LeftoverKind.Folder, () => keep(saved));
+                saved.Partial = false;
+                return true;
             }
             case LeftoverKind.Key:
             {
                 var reg = item.Reg!;
-                if (!reg.Exists) return null;
+                if (!reg.Exists) return false;
                 var stored = Path.Combine("keys", n + ".reg");
                 Directory.CreateDirectory(Path.Combine(folder, "keys"));
                 RegExe($"export \"{reg.Full}\" \"{Path.Combine(folder, stored)}\" /y {ViewFlag(reg.View)}");
+                keep(new BackupItem { Kind = item.Kind, Original = reg.Shown, Stored = stored, Hive = reg.Hive, View = reg.View, Key = reg.Key });
                 using (var hive = RegistryKey.OpenBaseKey(reg.Hive, reg.View)) hive.DeleteSubKeyTree(reg.Key, throwOnMissingSubKey: false);
-                return new BackupItem { Kind = item.Kind, Original = reg.Shown, Stored = stored, Hive = reg.Hive, View = reg.View, Key = reg.Key };
+                return true;
             }
             case LeftoverKind.Value:
             {
                 var reg = item.Reg!;
                 using var k = reg.Open(writable: true) ?? throw new InvalidOperationException("The key isn't there any more.");
-                if (k.GetValue(item.ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not { } data) return null;
+                if (k.GetValue(item.ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not { } data) return false;
                 var kind = k.GetValueKind(item.ValueName);
-                var saved = new BackupItem
+                keep(new BackupItem
                 {
                     Kind = item.Kind, Original = reg.Shown + "\\" + item.ValueName, Hive = reg.Hive, View = reg.View, Key = reg.Key,
                     ValueName = item.ValueName, ValueKind = kind, ValueData = Encode(data, kind)
-                };
+                });
                 k.DeleteValue(item.ValueName!, throwOnMissingValue: false);
-                return saved;
+                return true;
             }
         }
-        return null;
+        return false;
     }
 
-    /// <summary>Moves a file or folder into the backup (copy + delete across drives). Throws when nothing could be moved.</summary>
-    private static void MoveAway(string from, string to, bool folder)
+    /// <summary>Tests: copy and delete also on the same drive, as between two.</summary>
+    internal static bool AlwaysCopy;
+
+    /// <summary>
+    /// Moves a file or folder (copy + delete across drives). <paramref name="copied"/> is told once everything is at
+    /// <paramref name="to"/>. Throws when it couldn't be moved, or (after <paramref name="copied"/>) not all of the original deleted.
+    /// </summary>
+    private static void MoveAway(string from, string to, bool folder, Action? copied = null)
     {
+        if (!AlwaysCopy)
+            try
+            {
+                if (folder) Directory.Move(from, to);
+                else File.Move(from, to);
+                copied?.Invoke();
+                return;
+            }
+            catch (IOException) when (!SameVolume(from, to)) { }
+        // another drive: copy, then delete what can be deleted
         try
         {
-            if (folder) Directory.Move(from, to);
-            else File.Move(from, to);
-            return;
+            if (folder) CopyFolder(from, to);
+            else File.Copy(from, to);
         }
-        catch (IOException) when (!SameVolume(from, to)) { }
-        // another drive: copy, then delete what can be deleted
+        catch
+        {
+            // half a copy is no use, and the original is still whole
+            try { if (folder) { ClearReadOnly(to); Directory.Delete(to, true); } else File.Delete(to); } catch { }
+            throw;
+        }
+        copied?.Invoke();
         if (folder)
         {
-            CopyFolder(from, to);
             ClearReadOnly(from);
             Directory.Delete(from, true);
         }
         else
         {
-            File.Copy(from, to);
             File.SetAttributes(from, FileAttributes.Normal);
             File.Delete(from);
         }
@@ -146,6 +173,15 @@ internal static class Backup
             Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, dir)));
         foreach (var file in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
             File.Copy(file, Path.Combine(to, Path.GetRelativePath(from, file)), true);
+    }
+
+    /// <summary>Puts back the files of a folder that aren't there (those that couldn't be removed are left as they are).</summary>
+    private static void CopyMissing(string from, string to)
+    {
+        foreach (var dir in Directory.GetDirectories(from, "*", SearchOption.AllDirectories))
+            Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, dir)));
+        foreach (var file in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+            if (Path.Combine(to, Path.GetRelativePath(from, file)) is var target && !File.Exists(target)) File.Copy(file, target);
     }
 
     private static void ClearReadOnly(string dir)
@@ -164,6 +200,7 @@ internal static class Backup
         foreach (var item in Enumerable.Reverse(record.Items))
         {
             ct.ThrowIfCancellationRequested();
+            if (item.Restored) { n++; continue; }
             progress?.Report(new Step((double)n++ / Math.Max(1, record.Items.Count), item.Original));
             try
             {
@@ -172,6 +209,8 @@ internal static class Backup
                     case LeftoverKind.Folder:
                     case LeftoverKind.File:
                         var stored = Path.Combine(record.Folder, item.Stored!);
+                        if (item.Partial && item.Kind == LeftoverKind.Folder && Directory.Exists(item.Original)) { CopyMissing(stored, item.Original); break; }
+                        if (item.Partial && item.Kind == LeftoverKind.File && File.Exists(item.Original)) break;   // it never went
                         if (File.Exists(item.Original) || Directory.Exists(item.Original)) { problems.Add(item.Original + ": something new is there now; left as it is."); continue; }
                         Directory.CreateDirectory(Path.GetDirectoryName(item.Original)!);
                         MoveAway(stored, item.Original, item.Kind == LeftoverKind.Folder);
@@ -185,6 +224,8 @@ internal static class Backup
                             k.SetValue(item.ValueName ?? "", Decode(item.ValueData ?? "", item.ValueKind), item.ValueKind);
                         break;
                 }
+                item.Restored = true;
+                Save(record);
             }
             catch (Exception e)
             {
@@ -192,7 +233,7 @@ internal static class Backup
                 problems.Add(item.Original + ": " + Why(e));
             }
         }
-        record.Undone = true;
+        record.Undone = record.Items.All(i => i.Restored);   // what couldn't go back yet can be tried again
         Save(record);
         return problems;
     }
@@ -239,7 +280,13 @@ internal static class Backup
         catch (Exception e) { Log.Write(e, "Purge"); }
     }
 
-    private static void Save(BackupRecord r) => File.WriteAllText(Path.Combine(r.Folder, "backup.json"), JsonSerializer.Serialize(r, Json));
+    private static void Save(BackupRecord r)
+    {
+        // whole or not at all: without it the copies can't be put back
+        var file = Path.Combine(r.Folder, "backup.json");
+        File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(r, Json));
+        File.Move(file + ".tmp", file, overwrite: true);
+    }
 
     // ---------- helpers ----------
 
