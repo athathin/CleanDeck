@@ -3,6 +3,11 @@
 What changed in each version of CleanDeck. The newest version is always on the
 [releases page](https://github.com/athathin/CleanDeck/releases/latest), and CleanDeck installs it by itself (Settings › System).
 
+## 0.3.7 (23 Dec 2026)
+
+New:
+- Settings › System › Shortcuts: switches that put CleanDeck on the desktop and in the Start menu, or take it away again.
+
 ## 0.3.6 (22 Dec 2026)
 
 Changed:
