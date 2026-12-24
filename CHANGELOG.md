@@ -3,6 +3,16 @@
 What changed in each version of CleanDeck. The newest version is always on the
 [releases page](https://github.com/athathin/CleanDeck/releases/latest), and CleanDeck installs it by itself (Settings › System).
 
+## 0.3.8 (24 Dec 2026)
+
+Security:
+- Updates are only installed when they carry the developer's signature. A file that somebody else puts on CleanDeck's GitHub page is never
+  installed; Settings › System then says so.
+- As administrator, CleanDeck keeps the files it unpacks in a folder that other programs can't change.
+
+New:
+- Settings › System › Administrator rights: a switch for starting CleanDeck as administrator, and a "Restart as administrator" button.
+
 ## 0.3.7 (23 Dec 2026)
 
 New:

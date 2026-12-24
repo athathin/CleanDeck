@@ -55,6 +55,8 @@ internal static class Log
 /// <summary>CleanDeck's settings.</summary>
 internal sealed class Settings
 {
+    /// <summary>Ask Windows for administrator rights at every start.</summary>
+    public bool AskAdmin { get; set; } = true;
     /// <summary>Make a Windows restore point before uninstalling.</summary>
     public bool RestorePoint { get; set; } = true;
     /// <summary>When several programs are removed at once, use their quiet uninstaller when they have one.</summary>

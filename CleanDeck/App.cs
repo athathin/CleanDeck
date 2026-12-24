@@ -7,6 +7,9 @@ using CleanDeck.Services;
 
 using DeckUpdates;
 
+// it can run as administrator: Windows' DLLs are never looked for next to the exe
+[assembly: System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+
 namespace CleanDeck;
 
 internal static class Program
@@ -14,11 +17,12 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (Admin.Harden(args)) return 0;
         Updater.Init("CleanDeck", Paths.Data, args, enabled: Environment.GetEnvironmentVariable("CLEANDECK_DATA") is not { Length: > 0 });
 
         // CleanDeck asks for admin rights (programs for all users, their leftovers, restore points); without them it
-        // still runs, limited ("--limited" = the user already said No)
-        if (!Paths.TestCopy && !Native.IsElevated && !args.Contains("--limited") && Elevate(args)) return 0;
+        // still runs, limited (turned off in Settings › System; "--limited" = the user already said No)
+        if (!Paths.TestCopy && !Native.IsElevated && Store.Current.AskAdmin && !args.Contains("--limited") && Elevate(args)) return 0;
         // --which "path": from Explorer's right-click menu
         var i = Array.IndexOf(args, "--which");
         new App(!Native.IsElevated, i >= 0 && i + 1 < args.Length ? args[i + 1] : null).Run();
@@ -75,7 +79,10 @@ internal sealed class App(bool limited, string? which) : Application
         Task.Run(() => Backup.Purge(Store.Current.KeepBackupsDays));
         Task.Run(() => ExplorerMenu.Sync(Store.Current.ExplorerMenu, Environment.ProcessPath!));
         ShutdownMode = ShutdownMode.OnMainWindowClose;
-        MainWindow = new MainWindow(which);
+        var window = new MainWindow(which);
+        SettingsKit.Rights = new("Programs for all users, their leftovers, services and restore points need administrator rights.",
+            () => Store.Current.AskAdmin, on => Store.Update(x => x.AskAdmin = on), window.RestartAsAdmin);
+        MainWindow = window;
         MainWindow.Show();
         Updater.AfterStart(MainWindow);
     }

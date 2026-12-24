@@ -111,7 +111,7 @@ internal sealed partial class MainWindow : Window
         {
             var note = Ui.Muted("Not running as administrator: programs for all users may ask for admin rights, and their leftovers can't be removed.", 11.5, new Thickness(8, 0, 4, 8));
             bottom.Children.Add(note);
-            var again = Ui.Button(G.Shield, "Restart as admin", RestartAsAdmin);
+            var again = Ui.Button(G.Shield, DeckUpdates.SettingsKit.RestartAsAdmin, RestartAsAdmin);
             again.Margin = new Thickness(0, 0, 0, 10);
             bottom.Children.Add(again);
         }
@@ -586,8 +586,8 @@ internal sealed partial class MainWindow : Window
         SettingsWindow.ShowFor(this, Load);
     }
 
-    private void RestartAsAdmin()
+    internal void RestartAsAdmin()
     {
-        if (Program.Elevate([])) Close();
+        if (!Paths.TestCopy && Program.Elevate([])) Close();
     }
 }

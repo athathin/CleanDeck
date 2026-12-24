@@ -44,7 +44,7 @@ internal static partial class Commands
     public static (string Exe, string Args)? For(InstalledProgram p, bool quiet)
     {
         if (p.Msi && (MsiProduct(p.UninstallString ?? "") ?? (p.Key is { } k && MsiCode().IsMatch(k.Name) ? k.Name : null)) is { } code)
-            return ("msiexec.exe", $"/X{code}" + (quiet ? " /passive /norestart" : ""));
+            return (DeckUpdates.Admin.SystemExe("msiexec.exe"), $"/X{code}" + (quiet ? " /passive /norestart" : ""));
         var command = quiet && !string.IsNullOrWhiteSpace(p.QuietUninstallString) ? p.QuietUninstallString : p.UninstallString;
         return string.IsNullOrWhiteSpace(command) ? null : Split(command);
     }

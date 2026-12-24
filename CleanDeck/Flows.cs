@@ -272,7 +272,7 @@ internal static partial class Flows
     {
         try
         {
-            if (File.Exists(path)) Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+            if (File.Exists(path)) Process.Start(new ProcessStartInfo(DeckUpdates.Admin.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
             else if (Path.GetDirectoryName(path) is { } dir && Directory.Exists(dir)) OpenFolder(dir);
         }
         catch (Exception e) { Log.Write(e, "Show " + path); }
@@ -285,7 +285,7 @@ internal static partial class Flows
         {
             using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Applets\Regedit"))
                 k.SetValue("LastKey", "Computer\\" + key);
-            Process.Start(new ProcessStartInfo("regedit.exe", "/m") { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "regedit.exe"), "/m") { UseShellExecute = true });
         }
         catch (Exception e) { Log.Write(e, "Regedit " + key); }
     }
