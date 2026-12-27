@@ -17,6 +17,7 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (FolderWindow.Asked(args)) return 0;
         if (Admin.Harden(args)) return 0;
         Updater.Init("CleanDeck", Paths.Data, args, enabled: Environment.GetEnvironmentVariable("CLEANDECK_DATA") is not { Length: > 0 });
 

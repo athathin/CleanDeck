@@ -263,16 +263,16 @@ internal static partial class Flows
 
     public static void OpenFolder(string folder)
     {
-        try { Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true }); }
+        try { DeckUpdates.FolderWindow.Open(folder); }
         catch (Exception e) { Log.Write(e, "Open folder " + folder); }
     }
 
-    /// <summary>Opens Explorer with the file selected (or its folder).</summary>
+    /// <summary>Opens the folder with the file selected (or its folder).</summary>
     public static void ShowFile(string path)
     {
         try
         {
-            if (File.Exists(path)) Process.Start(new ProcessStartInfo(DeckUpdates.Admin.Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
+            if (File.Exists(path)) DeckUpdates.FolderWindow.Show(path);
             else if (Path.GetDirectoryName(path) is { } dir && Directory.Exists(dir)) OpenFolder(dir);
         }
         catch (Exception e) { Log.Write(e, "Show " + path); }

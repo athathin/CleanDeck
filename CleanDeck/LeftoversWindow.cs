@@ -42,7 +42,7 @@ internal sealed class LeftoversWindow : Window
                 {
                     if (item.IsRegistry) Flows.ShowKey(item.Reg!.Shown);
                     else Flows.ShowFile(item.Path);
-                }, 13, item.IsRegistry ? "Show in Registry Editor" : "Show in File Explorer");
+                }, 13, item.IsRegistry ? "Show in Registry Editor" : "Show in its folder");
                 look.Width = 30;
                 look.Height = 28;
                 DockPanel.SetDock(look, Dock.Right);
