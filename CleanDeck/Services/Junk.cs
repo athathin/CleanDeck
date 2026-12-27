@@ -277,7 +277,7 @@ internal static class Junk
     /// <summary>Sends a file to the Recycle Bin (it can be restored from there).</summary>
     public static void ToRecycleBin(string path)
     {
-        var op = new FileOp { Func = 3 /* FO_DELETE */, From = path + "\0\0", Flags = 0x0040 | 0x0010 | 0x0400 | 0x0004 /* ALLOWUNDO, NOCONFIRMATION, NOERRORUI, SILENT */ };
+        var op = new FileOp { Func = 3 /* FO_DELETE */, From = path + "\0\0", Flags = 0x0040 | 0x0010 | 0x0400 | 0x0004 | 0x4000 /* ALLOWUNDO, NOCONFIRMATION, NOERRORUI, SILENT, WANTNUKEWARNING (Windows asks before deleting for good) */ };
         var r = SHFileOperation(ref op);
         if (r != 0 || op.Aborted) throw new IOException($"The Recycle Bin didn't take it (error {r}).");
     }

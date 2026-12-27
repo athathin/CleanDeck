@@ -60,7 +60,7 @@ internal static class Memory
         try
         {
             if (File.Exists(File_))
-                if (JsonSerializer.Deserialize<Remembered>(File.ReadAllText(File_)) is { } r)
+                if (DeckUpdates.SafeFile.Load(File_, f => JsonSerializer.Deserialize<Remembered>(File.ReadAllText(f))) is { } r)
                 {
                     // the comparers aren't kept by JSON
                     r.Seen = new(r.Seen, StringComparer.OrdinalIgnoreCase);

@@ -3,10 +3,14 @@
 What changed in each version of CleanDeck. The newest version is always on the
 [releases page](https://github.com/athathin/CleanDeck/releases/latest), and CleanDeck installs it by itself (Settings › System).
 
-## Next
+## 0.3.9 (27 Dec 2026)
 
 New:
 - Folders and "Show in folder" open in the program you use for folders, if that isn't File Explorer.
+
+Fixed:
+- A settings or data file that another program holds open for a moment no longer makes CleanDeck start empty, and a damaged one is kept as a copy.
+- When something is too big for the Recycle Bin, or its drive has none, Windows asks before it is deleted for good.
 
 ## 0.3.8 (24 Dec 2026)
 
