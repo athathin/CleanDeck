@@ -3,6 +3,17 @@
 What changed in each version of CleanDeck. The newest version is always on the
 [releases page](https://github.com/athathin/CleanDeck/releases/latest), and CleanDeck installs it by itself (Settings › System).
 
+## 0.3.11 (30 Dec 2026)
+
+Fixed:
+- Clicking a column's header sorts the list on every page. Clean up and History only turned the arrow around, some columns of
+  Services sorted by name instead, and "Several versions" ignored the click.
+- Sorted by size, programs whose size is worked out later move to their place too.
+
+New:
+- Every column can be sorted: Version, Status, Command, Found, When and What as well. Rows with nothing in that column stay at the end.
+- Sorting keeps the rows you had selected.
+
 ## 0.3.10 (30 Dec 2026)
 
 Fixed:

@@ -300,7 +300,12 @@ internal sealed partial class MainWindow : Window
                     if (size > 0) { r.Size = size; p.Size = size; }
                 }
             }
-            Dispatcher.BeginInvoke(() => { if (generation == _generation) UpdateStatus(); });
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (generation != _generation) return;
+                if (Sorting().Column == "Size") ShowRows();   // the sizes that came in later go to their place
+                else UpdateStatus();
+            });
         });
     }
 
@@ -315,11 +320,18 @@ internal sealed partial class MainWindow : Window
         if (_onlyNew) shown = shown.Where(r => r.IsNew);
         if (_onlyVersions) shown = shown.Where(r => r.Versions is not null);
         foreach (var r in _rows) r.Hint = _onlyVersions && r.Versions is { } v ? v.Advice : "";
-        _list.ItemsSource = Sorted(shown).ToList();
+        var (column, down) = Sorting();
+        shown = RowSort.Sort(shown, column, down);
+        var rows = (_onlyVersions ? RowSort.KeepFamilies(shown) : shown).ToList();
+        if (_list.ItemsSource is not List<Row> before || !before.SequenceEqual(rows))
+        {
+            var selected = Selected();
+            _list.ItemsSource = rows;
+            foreach (var r in selected.Where(rows.Contains)) _list.SelectedItems.Add(r);
+        }
         _count.Text = CountText();
-        foreach (var c in ((GridView)_list.View).Columns)
-            if (c.Header is GridViewColumnHeader { Tag: string { Length: > 0 } tag } h)
-                h.Content = tag == _sort ? tag + (_sortDown ? "  ↓" : "  ↑") : tag;
+        foreach (var h in Headers())
+            if (h.Tag is string { Length: > 0 } tag) h.Content = tag == column ? tag + (down ? "  ↓" : "  ↑") : tag;
         UpdateStatus();
     }
 
@@ -333,31 +345,17 @@ internal sealed partial class MainWindow : Window
         _ => Text.Count(_list.Items.Count, "clean-up", "clean-ups")
     };
 
-    private IEnumerable<Row> Sorted(IEnumerable<Row> rows)
-    {
-        if (_page == "history") return rows.OrderByDescending(r => r.Date);
-        if (_page == "cleanup") return rows;
-        if (_onlyVersions) return rows.OrderBy(r => r.Versions?.Family, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.Versions?.Order);
-        var c = StringComparer.CurrentCultureIgnoreCase;
-        return (_sort, _sortDown) switch
-        {
-            ("Size", false) => rows.OrderBy(r => r.Size),
-            ("Size", true) => rows.OrderByDescending(r => r.Size),
-            ("Installed", false) => rows.OrderBy(r => r.Date ?? DateTime.MinValue),
-            ("Installed", true) => rows.OrderByDescending(r => r.Date ?? DateTime.MinValue),
-            ("Publisher", false) => rows.OrderBy(r => r.Publisher.Length == 0).ThenBy(r => r.Publisher, c).ThenBy(r => r.Name, c),
-            ("Publisher", true) => rows.OrderByDescending(r => r.Publisher, c).ThenBy(r => r.Name, c),
-            ("Where", _) => _sortDown ? rows.OrderByDescending(r => r.Where, c).ThenBy(r => r.Name, c) : rows.OrderBy(r => r.Where, c).ThenBy(r => r.Name, c),
-            (_, true) => rows.OrderByDescending(r => r.Name, c),
-            _ => rows.OrderBy(r => r.Name, c)
-        };
-    }
+    /// <summary>The page's sorting: the last column clicked, or the page's own when it doesn't have that one (History: newest first).</summary>
+    private (string Column, bool Down) Sorting() =>
+        Headers().Any(h => h.Tag is string tag && tag == _sort) ? (_sort, _sortDown) : _page == "history" ? ("When", true) : ("Name", false);
+
+    private IEnumerable<GridViewColumnHeader> Headers() => ((GridView)_list.View).Columns.Select(c => c.Header).OfType<GridViewColumnHeader>();
 
     private void HeaderClicked(object sender, RoutedEventArgs e)
     {
         if (e.OriginalSource is not GridViewColumnHeader { Tag: string tag } || tag.Length == 0) return;
-        if (_sort == tag) _sortDown = !_sortDown;
-        else { _sort = tag; _sortDown = tag is "Size" or "Installed"; }
+        var (column, down) = Sorting();
+        (_sort, _sortDown) = (tag, tag == column ? !down : RowSort.StartsDown(tag));
         Store.Update(s => { s.Sort = _sort; s.SortDown = _sortDown; });
         ShowRows();
     }
@@ -426,8 +424,7 @@ internal sealed partial class MainWindow : Window
 
     private static GridViewColumn Column(string header, string? binding, double width, DataTemplate? cell = null)
     {
-        var sortable = header is "Name" or "Publisher" or "Size" or "Installed" or "Where" or "Starts";
-        var c = new GridViewColumn { Header = new GridViewColumnHeader { Content = header, Tag = sortable ? header : "" }, Width = width };
+        var c = new GridViewColumn { Header = new GridViewColumnHeader { Content = header, Tag = header }, Width = width };   // (Tag: what a click sorts by)
         if (cell is not null) c.CellTemplate = cell;
         else c.DisplayMemberBinding = new Binding(binding);
         return c;
