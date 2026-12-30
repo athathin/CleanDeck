@@ -46,13 +46,24 @@ internal static class Junk
         return new List<JunkKind>
         {
             new("temp", "Temporary files", "Files programs left in your temp folder (older than a day).", [new(Path.GetTempPath().TrimEnd('\\'), MinAgeDays: 1)]),
-            new("wintemp", "Windows' temporary files", "Windows' own temp folders (older than a day), installers' leftovers too.",
-                [new(Path.Combine(windows, "Temp"), MinAgeDays: 1), new(Path.Combine(windows, "SystemTemp"), MinAgeDays: 1)], Admin: true),
+            new("wintemp", "Windows' temporary files", "Temp folders of Windows and its services (older than a day), installers' leftovers too.",
+            [
+                new(Path.Combine(windows, "Temp"), MinAgeDays: 1), new(Path.Combine(windows, "SystemTemp"), MinAgeDays: 1),
+                new(Path.Combine(windows, @"ServiceProfiles\LocalService\AppData\Local\Temp"), MinAgeDays: 1),
+                new(Path.Combine(windows, @"ServiceProfiles\NetworkService\AppData\Local\Temp"), MinAgeDays: 1),
+                new(Path.Combine(windows, @"System32\config\systemprofile\AppData\Local\Temp"), MinAgeDays: 1),
+                new(Path.Combine(windows, @"SysWOW64\config\systemprofile\AppData\Local\Temp"), MinAgeDays: 1)
+            ], Admin: true),
             new("unpacked", "Old copies of unpacked apps", "Every new version of a .NET app (the Deck apps too) unpacks itself again. Older copies no app is using go; the newest stays.",
                 OldUnpacked(UnpackRoot())),
             new("dumps", "Crash dumps and error reports", "Memory dumps and reports written when programs or Windows crashed.",
             [
                 new(Path.Combine(local, "CrashDumps")), new(Path.Combine(windows, "Minidump")), new(windows, "MEMORY.DMP", Deep: false),
+                // (a driver that hung without a blue screen: often several GB each)
+                new(Path.Combine(windows, "LiveKernelReports"), "*.dmp"),
+                new(Path.Combine(windows, @"System32\config\systemprofile\AppData\Local\CrashDumps")),
+                new(Path.Combine(windows, @"SysWOW64\config\systemprofile\AppData\Local\CrashDumps")),
+                new(Path.Combine(programData, @"Microsoft\Windows\WER\Temp"), MinAgeDays: 1),
                 new(Path.Combine(programData, @"Microsoft\Windows\WER\ReportArchive")), new(Path.Combine(programData, @"Microsoft\Windows\WER\ReportQueue")),
                 new(Path.Combine(local, @"Microsoft\Windows\WER\ReportArchive")), new(Path.Combine(local, @"Microsoft\Windows\WER\ReportQueue"))
             ], Admin: true),

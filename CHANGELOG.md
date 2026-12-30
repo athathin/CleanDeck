@@ -3,6 +3,12 @@
 What changed in each version of CleanDeck. The newest version is always on the
 [releases page](https://github.com/athathin/CleanDeck/releases/latest), and CleanDeck installs it by itself (Settings › System).
 
+## 0.3.10 (30 Dec 2026)
+
+Fixed:
+- Clean up finds the memory dumps Windows writes when a driver hangs (LiveKernelReports, often several GB), the crash dumps of
+  Windows' own services, and the services' temp folders.
+
 ## 0.3.9 (27 Dec 2026)
 
 New:
